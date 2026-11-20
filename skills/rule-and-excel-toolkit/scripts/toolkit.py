@@ -23,11 +23,11 @@ def _dest(flag: str) -> str:
     return flag.lstrip("-").replace("-", "_")
 
 
-def _default_output(input_path: str, suffix: str | None) -> str | None:
-    if not suffix:
+def _default_output(spec: CommandSpec, input_path: str) -> str | None:
+    if not spec.output_suffix:
         return None
     base, ext = os.path.splitext(input_path)
-    return f"{base}{suffix}{ext}"
+    return f"{base}{spec.output_suffix}{spec.output_ext or ext}"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -73,11 +73,14 @@ def build_legacy_argv(spec: CommandSpec, args: argparse.Namespace, output_path: 
         if action == "store_true":
             if value:
                 cmd.append(legacy_flag)
+        elif isinstance(value, list):
+            for item in value:
+                cmd.extend([legacy_flag, str(item)])
         elif value is not None:
             cmd.extend([legacy_flag, str(value)])
 
     if getattr(args, "verify", False):
-        if spec.command_id == "rule.reuuid":
+        if spec.command_id in ("rule.reuuid", "excel.gen-mapping"):
             cmd.append("--verify")
         elif spec.command_id == "excel.extract" and getattr(args, "verify_sample", 0) <= 0:
             cmd.extend(["--verify-sample", "20"])
@@ -147,7 +150,7 @@ def _combine_verification(legacy: VerificationResult, structured: VerificationRe
 def run_command(spec: CommandSpec, args: argparse.Namespace) -> tuple[CommandResult, int]:
     output_path = getattr(args, "output", None) if spec.supports_output else None
     if spec.supports_output and not output_path:
-        output_path = _default_output(args.input, spec.output_suffix)
+        output_path = _default_output(spec, args.input)
     argv = build_legacy_argv(spec, args, output_path)
 
     if getattr(args, "dry_run", False):

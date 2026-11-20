@@ -12,6 +12,7 @@
     第2层: 0101_浦发银行_xxx
     第3层: 010201_浦发银行_xxx
     第N层: 依次追加2位序号
+    --orphan-subs attach: 未接线子规则挂到唯一入口下，按数组顺序编号 0101、0102…
 依赖: Python 3.6+ (仅使用标准库)
 =============================================================================
 """
@@ -96,12 +97,54 @@ def build_hierarchy_by_ref(data_array: list) -> tuple:
     return children_map, root_indices, id_to_idx
 
 
-def generate_numbered_names(data_array: list, children_map: dict, root_indices: list, name_prefix: str = None, root_code: str = None) -> dict:
+def collect_orphan_sub_indices(data_array: list, children_map: dict, root_indices: list, orphan_subs: str):
+    """
+    收集 --orphan-subs attach 模式下需要回退编号的未接线子规则索引。
+
+    仅当 ref 树恰好遍历到 1 个入口根节点（subResolver=0）时生效：
+    将未被 ref 树覆盖的 subResolver=1 规则按数组顺序返回，由调用方挂为
+    该入口的顺序子节点（编号 0101、0102…）。
+
+    多入口时返回错误信息（调用方应终止），避免歧义编号。
+    返回 (orphan_sub_indices, entry_root_idx, error_message)；
+    非 attach 模式或无未接线子规则时对应项为 None。
+    """
+    if orphan_subs != 'attach':
+        return None, None, None
+    entry_roots = [i for i in root_indices if data_array[i].get('subResolver') == 0]
+    if len(entry_roots) != 1:
+        return None, None, (
+            f"--orphan-subs attach 需要 ref 树中恰好有 1 个入口规则(subResolver=0)，"
+            f"实际识别到 {len(entry_roots)} 个；请先接线（rule link）或改用默认编号"
+        )
+    # 计算从入口根可达的规则集合
+    reached = set()
+    stack = list(entry_roots)
+    while stack:
+        cur = stack.pop()
+        if cur in reached:
+            continue
+        reached.add(cur)
+        stack.extend(children_map.get(cur, []))
+    orphan_sub_indices = [
+        idx for idx, rule in enumerate(data_array)
+        if isinstance(rule, dict) and rule.get('subResolver') == 1 and idx not in reached
+    ]
+    if orphan_sub_indices:
+        print(f"[INFO] 检测到 {len(orphan_sub_indices)} 条未接线子规则，将按数组顺序挂到入口规则下编号 (0101、0102…)")
+    return orphan_sub_indices, entry_roots[0], None
+
+
+def generate_numbered_names(data_array: list, children_map: dict, root_indices: list, name_prefix: str = None, root_code: str = None, orphan_sub_indices: list = None, orphan_attach_root: int = None) -> dict:
     """
     基于ref构建的准确层级树生成编号（支持任意深度）
     所有层级均加编号，不再跳过任何深度
     name_prefix: 名称前缀，默认用模块级 NAME_PREFIX
     root_code: 根节点编号（如 0101）；不传则按 01、02… 依次编号
+    orphan_sub_indices + orphan_attach_root: 未接线子规则索引列表（按数组顺序）
+                        及其挂载目标（唯一入口根节点索引）。仅在该入口下将这些
+                        子规则作为顺序子节点编号 0101、0102…；为 None 时保持
+                        原有行为（无 ref 时各规则作为根节点顺序编号）
     """
     if name_prefix is None:
         name_prefix = NAME_PREFIX
@@ -123,6 +166,10 @@ def generate_numbered_names(data_array: list, children_map: dict, root_indices: 
         name_map[idx] = new_name
 
         child_indices = sorted(children_map.get(idx, []))
+        if (orphan_sub_indices is not None and not child_indices
+                and idx == orphan_attach_root):
+            # 单入口回退：未接线子规则按数组顺序挂在该入口下编号
+            child_indices = list(orphan_sub_indices)
         for seq, child_idx in enumerate(child_indices, start=1):
             child_code = f"{code}{seq:02d}"
             traverse(child_idx, child_code, depth + 1)
@@ -154,6 +201,8 @@ def parse_args(argv):
     p.add_argument("output", nargs="?", default=None, help="输出文件，默认输入同名加 _层级编号")
     p.add_argument("--prefix", default=None, help="名称前缀，如 浦发银行_；不传则用脚本内置默认，传空字符串则不加前缀")
     p.add_argument("--root-code", default=None, help="根节点编号，如 0101；不传则按 01、02… 依次编号")
+    p.add_argument("--orphan-subs", default=None, choices=(None, 'attach'),
+                    help="attach：单入口时将未接线子规则按数组顺序挂到入口下编号 0101、0102…；不传保持默认行为（无 ref 时各规则作为根节点顺序编号）")
     return p.parse_args(argv)
 
 
@@ -189,9 +238,20 @@ def main():
     print("[INFO] 正在分析规则层级关系...")
     children_map, root_indices, _ = build_hierarchy_by_ref(data_array)
 
+    # 收集未接线子规则（--orphan-subs attach 模式）
+    orphan_sub_indices, orphan_attach_root, orphan_error = collect_orphan_sub_indices(
+        data_array, children_map, root_indices, args.orphan_subs)
+    if orphan_error:
+        print(f"[ERROR] {orphan_error}")
+        sys.exit(2)
+    if orphan_sub_indices:
+        # 已挂到入口下的子规则不再作为根节点重复编号
+        attached = set(orphan_sub_indices)
+        root_indices = [i for i in root_indices if i not in attached]
+
     # 生成编号
     print(f"[INFO] 正在生成层级编号 (前缀='{name_prefix}', 根编号='{args.root_code or '默认(01)'}')...")
-    name_map = generate_numbered_names(data_array, children_map, root_indices, name_prefix=name_prefix, root_code=args.root_code)
+    name_map = generate_numbered_names(data_array, children_map, root_indices, name_prefix=name_prefix, root_code=args.root_code, orphan_sub_indices=orphan_sub_indices, orphan_attach_root=orphan_attach_root)
 
     # 应用编号并打印结果
     for idx in sorted(name_map.keys()):

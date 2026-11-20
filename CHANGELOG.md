@@ -2,6 +2,21 @@
 
 本项目显著变更的记录，按 [Keep a Changelog](https://keepachangelog.com/zh-CN/) 风格维护，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.8.0] - 2026-11-20
+
+### Added
+- `rule hierarchy` 新增 `--orphan-subs attach`：当 ref 树中恰好只有 1 个入口规则（`subResolver=0`）时，把未被引用的子规则（`subResolver=1`）按数组顺序挂到该入口下编号 `0101`、`0102`…（多入口报错退出）；不传时保持原有行为（无 ref 时所有规则各自作为根节点顺序编号）。适用于入口与子规则尚未接线、但需先按「入口+子规则」语义编号的场景。
+- `rule reuuid` 新增三个 name 改写选项：`--strip-prefix`（移除顶层 name 指定前缀，逗号分隔多个，在加前缀之前执行）、`--entry-suffix`（仅给入口规则 `subResolver=0` 追加后缀）、`--target-suffix 规则名:后缀`（可重复传多个，命中规则只加该后缀并跳过统一 `--suffix`）；统一 CLI 支持可重复选项透传，脚本新增 `names_changed` / `uuid_replaced` / `rule_count` 等结构化 `[STATS]` 输出。
+- 新增 `excel_gen_mapping.py` 与统一命令 `excel gen-mapping`：按 spec 声明把 CSV/TSV 数据生成为标准映射工作簿。三列契约 `mappingType`/`orgValue`/`mappingValue`（Sheet 名=目标字段名），列支持 `const` 常量与 `source` 源列映射，sheet 组可声明多个目标字段名共享同一 `equals` 过滤；过滤无命中、列值为空、Sheet 名非法均拒绝产出；`--verify` 按消费端读取语义回读输出逐行校验。
+
+### Changed
+- `common/registry.py` 为 `rule hierarchy` 登记 `--orphan-subs` 选项；脚本语义文档同步（现位于 `references/rule-scripts.md`）。
+- `CommandSpec` 新增 `output_ext` 字段：输出扩展名与输入不同时（CSV → xlsx）默认输出名使用该扩展；`excel gen-mapping` 默认输出为 `<输入名>_映射.xlsx`。
+- `inspect_excel` 对非 Excel 扩展名的输入（如 CSV）跳过输入工作簿读取，不再误报验证错误；统一 CLI 对 `excel gen-mapping` 透传 `--verify`。
+- `tests/test_cli_contract.py` 命令数断言 12 → 13，新增 gen-mapping help 契约；`tests/test_cli_e2e.py` 新增 gen-mapping 三条真实 E2E（多 Sheet 内容断言、默认输出名、空过滤组拒绝），并修正 `test_rule_hierarchy_root_code` 断言（`sorted()` 顺序写反，改集合比较）。
+- SKILL.md 重构为路由层（376 行 → 约 160 行）：统一命令表与选型表合并为一张「选型表」；逐脚本参数文档下推到新增的 `references/rule-scripts.md` 与 `references/excel-scripts.md`，参数语法以 `--help` / `--dry-run` 为准；扩展边界收敛为指向 `references/cli-contract.md` 的指针；触发范围清单与 frontmatter description 重复，不再在正文重复。
+- SKILL.md 选型表与 `references/excel-scripts.md` 同步 `excel gen-mapping` 语义与 spec 结构。
+
 ## [0.7.0] - 2026-09-16
 
 ### Added

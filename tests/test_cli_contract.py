@@ -19,7 +19,7 @@ class CliContractTests(unittest.TestCase):
     def test_command_ids_are_unique(self):
         ids = [c.command_id for c in COMMANDS]
         self.assertEqual(len(ids), len(set(ids)))
-        self.assertEqual(len(ids), 12)
+        self.assertEqual(len(ids), 13)
 
     def test_registered_scripts_exist(self):
         for spec in COMMANDS:
@@ -57,6 +57,16 @@ class CliContractTests(unittest.TestCase):
         self.assertIn("--keep-all-columns", result.stdout)
         self.assertIn("--tail-fields", result.stdout)
         self.assertIn("--no-full-sheet", result.stdout)
+
+    def test_gen_mapping_help_exposes_spec(self):
+        result = subprocess.run(
+            [sys.executable, str(TOOLKIT), "excel", "gen-mapping", "--help"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--spec", result.stdout)
+        self.assertIn("--verify", result.stdout)
 
     def test_plain_kv_tail_extraction_is_configurable(self):
         log = (

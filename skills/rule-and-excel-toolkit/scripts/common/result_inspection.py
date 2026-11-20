@@ -103,7 +103,7 @@ def inspect_excel(input_path: str | None, output_path: str) -> tuple[dict[str, A
         "sheet_rows": sheet_rows,
         "sheet_columns": sheet_columns,
     }
-    if input_path:
+    if input_path and str(input_path).lower().endswith((".xlsx", ".xlsm", ".xls")):
         in_wb = load_workbook(input_path, read_only=True, data_only=True)
         stats["input_rows"] = max(in_wb.active.max_row - 1, 0)
     checks = {
