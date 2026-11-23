@@ -2,6 +2,19 @@
 
 本项目显著变更的记录，按 [Keep a Changelog](https://keepachangelog.com/zh-CN/) 风格维护，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.8.1] - 2026-11-23
+
+### Changed
+
+- 技能文档单一事实源收敛（决策见 `docs/adr/0006`）：SKILL.md 为面向 agent 的唯一事实源；README 瘦身为「定位 + 安装 + 指针」，命令表与脚本表不再双处维护（修复 README「12 个脚本」漂移，实际 14 个业务脚本 / 13 个统一命令）；命令→兼容脚本映射改以 `scripts/common/registry.py` 为准，不再写入文档。
+- `references/platform-compatibility.md` 并入 SKILL.md「运行环境」（宿主无关原则 + 唯一一份 Python 探测块），文件移除；技能内文档 5 → 4 个 md。
+- 验证清单归一到 `references/cli-contract.md`「验证规则」（统一层 `--verify` 自动检查 + Agent 任务级核对）；SKILL.md「验证标准」只留需求级表述与指针。
+- SKILL.md frontmatter description 简化（约 −50%）：删除实现说明句，负向排除改为正向收口；选型表移除「兼容脚本」列。
+
+### Removed
+
+- 清理技能目录内打包残留 `skills/rule-and-excel-toolkit/rule-and-excel-toolkit.zip` 与 `__pycache__` 目录。
+
 ## [0.8.0] - 2026-11-20
 
 ### Added

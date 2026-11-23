@@ -1,6 +1,6 @@
 ---
 name: rule-and-excel-toolkit
-description: 解析规则批处理与 Excel 日志数据加工的执行型工具集。适用于 Base64 解析规则 JSON 的层级编号、normalize 字段置空/删除、UUID 替换与引用同步、入口规则克隆、conditionMatch 规则链组装，以及设备/日志 Excel 的预检、字段提取、筛选、去重、拆 Sheet、IP 关联和从数据生成标准映射 Excel。脚本参数化、宿主无关，可由支持文件访问与 Python/命令执行能力的 Agent 调用。不用于普通文档、PPT、网页生成或与解析规则/日志 Excel 无关的通用编程。
+description: 解析规则批处理与 Excel 日志数据加工的执行型工具集。当用户要处理 Base64/JSON 解析规则（层级编号、normalize 字段置空/删除、UUID 替换与引用同步、入口/子规则克隆、conditionMatch 规则链组装），或日志 Excel（预检、字段提取、筛选、去重、拆 Sheet、IP 关联、生成标准映射表）时使用；仅用于这两类任务。
 ---
 
 # 解析规则与 Excel 日志加工工具集
@@ -43,25 +43,28 @@ python -c "import sys, pandas, openpyxl; print(sys.executable)"
 
 - 当前 Python 可用直接复用；不可用时探测现有 conda/venv 环境；宿主支持环境缓存时可复用已验证的 Python。
 - 未经用户明确同意，不新建虚拟环境、不安装依赖。
-- 不把 `.dsh/`、PowerShell、Bash 或任一 Agent 专属机制作为强制依赖。跨 Agent 兼容细节见 `references/platform-compatibility.md`。
+
+**宿主无关原则**：业务逻辑、脚本选择、验证标准不绑定任何 Agent——Skill 内只依赖 Python、输入文件和脚本参数；不把 `.dsh/`、PowerShell、Bash 或任一宿主专属机制作为强制依赖；平台专属接入说明放仓库级文档或宿主配置，不写入核心业务逻辑。
 
 ## 4. 选型表
 
-| 输入 | 用户需求 | 统一命令 | 兼容脚本 |
-|---|---|---|---|
-| Base64 txt | 加层级编号（`01_`、`0101_`） | `rule hierarchy` | `scripts/rule_hierarchy_number.py` |
-| Base64 txt | 清空/删除 normalize field | `rule clear-field` | `scripts/rule_clear_field.py` |
-| Base64 txt | 换 UUID / 复制整批规则 / 改 name 前后缀 | `rule reuuid` | `scripts/rule_replace_uuid.py` |
-| Base64 txt | 只克隆入口规则 N 份（子规则共享） | `rule clone-entry` | `scripts/rule_clone_entry.py` |
-| Base64 txt | 复制某一条子规则 N 份（独立副本） | `rule clone-rule` | `scripts/rule_clone_rule.py` |
-| Base64 txt | 入口规则 + 子规则组装规则链 | `rule link` | `scripts/rule_link_conditionmatch.py` |
-| .xlsx | 提取/去重/拆分前预检 | `excel inspect` | `scripts/excel_inspect.py` |
-| 设备清单 + 日志 xlsx | 按 IP 关联汇总 | `excel join` | `scripts/excel_device_log_join.py` |
-| .xlsx 含日志列 | 提取多个字段 | `excel extract` | `scripts/excel_extract_log_fields.py` |
-| .xlsx 含日志列 | 关键词筛选 | `excel filter` | `scripts/excel_filter_logs.py` |
-| .xlsx 含日志列 | 按字段值拆多个 Sheet | `excel split` | `scripts/excel_split_by_deviceaddress.py` |
-| .xlsx 含日志列 | 按指定列分别去重 | `excel dedup` | `scripts/excel_dedup_sheets.py` |
-| CSV/TSV 数据表 | 按 spec 生成标准映射 Excel（多 Sheet） | `excel gen-mapping` | `scripts/excel_gen_mapping.py` |
+| 输入 | 用户需求 | 统一命令 |
+|---|---|---|
+| Base64 txt | 加层级编号（`01_`、`0101_`） | `rule hierarchy` |
+| Base64 txt | 清空/删除 normalize field | `rule clear-field` |
+| Base64 txt | 换 UUID / 复制整批规则 / 改 name 前后缀 | `rule reuuid` |
+| Base64 txt | 只克隆入口规则 N 份（子规则共享） | `rule clone-entry` |
+| Base64 txt | 复制某一条子规则 N 份（独立副本） | `rule clone-rule` |
+| Base64 txt | 入口规则 + 子规则组装规则链 | `rule link` |
+| .xlsx | 提取/去重/拆分前预检 | `excel inspect` |
+| 设备清单 + 日志 xlsx | 按 IP 关联汇总 | `excel join` |
+| .xlsx 含日志列 | 提取多个字段 | `excel extract` |
+| .xlsx 含日志列 | 关键词筛选 | `excel filter` |
+| .xlsx 含日志列 | 按字段值拆多个 Sheet | `excel split` |
+| .xlsx 含日志列 | 按指定列分别去重 | `excel dedup` |
+| CSV/TSV 数据表 | 按 spec 生成标准映射 Excel（多 Sheet） | `excel gen-mapping` |
+
+命令与兼容脚本的映射以 `scripts/common/registry.py` 为准。
 
 ## 5. 歧义处理
 
@@ -95,37 +98,9 @@ python -c "import sys, pandas, openpyxl; print(sys.executable)"
 
 ## 6. 验证标准
 
-### 解析规则
+不能只因为脚本退出码为 0 就认定业务结果正确；支持验证的命令优先带 `--verify`，统一层验证与旧脚本内建验证并列执行，任一失败则总体验证失败。解析规则的核心不变量：处理后**不得新增未知引用**（`new_unknown_refs = unknown_refs_after - unknown_refs_before` 必须为空）。
 
-至少检查：
-
-- 输入/输出规则数量是否符合任务预期；
-- 顶层 UUID 替换数量是否正确；
-- name 改写数量是否正确；
-- 子规则引用是否仍指向正确 UUID；
-- 处理前后的未知引用集合。
-
-对于外部 UUID：原始文件已有的未知引用可以保留，但**处理后不得新增未知引用**。可按集合判断：
-
-```text
-new_unknown_refs = unknown_refs_after - unknown_refs_before
-```
-
-`new_unknown_refs` 必须为空；否则视为新断链，不应直接交付。
-
-### Excel
-
-至少根据任务检查：
-
-- 输入行数与输出行数；
-- 目标字段非空数量/比例；
-- Sheet 数量与唯一值数量；
-- 筛选命中数或去重结果数；
-- `_diag` / 诊断码分布；
-- `--verify-sample` 抽查通过率；
-- 截断风险行数量。
-
-不能只因为脚本退出码为 0 就认定业务结果正确。
+统一层 `--verify` 自动检查与 Agent 任务级核对（规则数量/UUID 替换数/引用指向；Excel 行数/非空率/Sheet 唯一值/诊断码/抽查/截断风险）的完整清单见 `references/cli-contract.md`「验证规则」。
 
 ## 7. 输出要求
 
