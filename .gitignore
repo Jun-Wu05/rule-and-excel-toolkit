@@ -11,3 +11,10 @@ node_modules/
 
 # 临时脚本
 tmp/
+_tmp/
+
+# 会话暂存
+.scratch/
+
+# 与 skills 设计无关的任务产物（见 docs/agents/workspace-layout.md）
+outputs/
