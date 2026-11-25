@@ -47,7 +47,7 @@
 
 契约（与消费端映射表读取语义对齐）：
 
-- 表头三列语义 `mappingType` / `orgValue` / `mappingValue`；Sheet 名 = 目标字段名；
+- 表头三列**固定为** `mappingType` / `orgValue` / `mappingValue`，列名与顺序规定死：spec 不允许自定义其他列名、增删列或调换顺序（`mappingType` 必须为 `const`，`orgValue` / `mappingValue` 必须为 `source`）；Sheet 名 = 目标字段名；
 - `mappingType` 仅 `EQUAL` / `REGULAR`；REGULAR 写裸值，通配符由消费端包装；
 - `orgValue` / `mappingValue` 必须非空（消费端跳过空 orgValue，空 Sheet 即错误）。
 
@@ -69,7 +69,7 @@ spec 结构：
 
 行为约定：
 
-- 列只有两种来源：`const` 常量列 / `source` 源列映射，二选一；
+- 列来源规定死：`mappingType` 是 `const` 常量列，`orgValue` / `mappingValue` 是 `source` 源列映射；
 - sheet 组 `names` 可含多个目标字段名，共享同一 filter，生成内容相同的多份 Sheet；
 - filter 只支持 `equals` 精确匹配（去空白后比较）；
 - 过滤后无命中行、列值生成为空、Sheet 名非法或重复，均直接报错退出，不产出半成品；

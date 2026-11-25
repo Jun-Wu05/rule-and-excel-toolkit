@@ -444,6 +444,30 @@ class CliE2ETests(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
 
+    def test_excel_gen_mapping_contract_columns_enforced(self):
+        """spec.columns 列名与顺序规定死为契约三列：自定义列名应报错退出，不产出文件。"""
+        data = self.dir / "threat4.csv"
+        spec_path = self.dir / "spec4.json"
+        write_mapping_csv_fixture(data)
+        bad = {
+            "columns": [
+                {"name": "r_type", "source": "取值"},
+                {"name": "r_type_name", "source": "攻击类型"},
+                {"name": "描述", "source": "级别"},
+            ],
+            "sheets": [{"names": ["威胁名称"], "filter": {"field": "级别", "equals": "二级"}}],
+        }
+        spec_path.write_text(json.dumps(bad, ensure_ascii=False), encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, str(TOOLKIT), "excel", "gen-mapping",
+             "--input", str(data), "--spec", str(spec_path),
+             "--output", str(self.dir / "bad2.xlsx"), "--format", "json"],
+            capture_output=True, text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("契约", result.stdout)
+        self.assertFalse((self.dir / "bad2.xlsx").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

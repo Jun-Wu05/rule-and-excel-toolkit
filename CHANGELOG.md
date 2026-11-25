@@ -2,6 +2,12 @@
 
 本项目显著变更的记录，按 [Keep a Changelog](https://keepachangelog.com/zh-CN/) 风格维护，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.8.2] - 2026-11-25
+
+### Changed
+
+- `excel gen-mapping` 契约列规定死：`spec.columns` 列名与顺序固定为 `mappingType` / `orgValue` / `mappingValue`，不再允许自定义列名、增删列或调换顺序（`mappingType` 必须为 `const`，`orgValue` / `mappingValue` 必须为 `source`）；非契约 spec 直接报错退出、不产出半成品。脚本契约注释、`references/excel-scripts.md` 同步；`tests/test_cli_e2e.py` 新增契约校验 E2E（非契约列名报错且不产出文件）。
+
 ## [0.8.1] - 2026-11-23
 
 ### Changed

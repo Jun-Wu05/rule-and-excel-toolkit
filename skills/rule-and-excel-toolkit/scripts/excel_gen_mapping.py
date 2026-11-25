@@ -6,7 +6,9 @@
 按 spec 声明把结构化数据（CSV/TSV，UTF-8）生成为消费端契约的标准映射工作簿。
 
 契约（与消费端 read_enum_mappings_from_excel 对齐）：
-- 表头列语义：mappingType / orgValue / mappingValue；
+- 表头三列固定为 mappingType / orgValue / mappingValue，列名与顺序规定死，
+  spec 不允许自定义其他列名；mappingType 必须为 const，orgValue / mappingValue
+  必须为 source；
 - Sheet 名 = 目标字段名；
 - mappingType 取值仅 EQUAL / REGULAR；REGULAR 写裸值，通配符由消费端包装；
 - orgValue 为空的行会被消费端跳过、mappingValue 为空回落 orgValue，因此生成端
@@ -39,6 +41,14 @@ from openpyxl import Workbook, load_workbook
 
 VALID_MAPPING_TYPES = {"EQUAL", "REGULAR"}
 INVALID_SHEET_NAME_CHARS = set('[]:*?/\\')
+
+# 消费端契约列：列名与顺序规定死，不允许自定义（与 read_enum_mappings_from_excel 对齐）。
+# 元组元素为 (契约列名, 声明方式)：mappingType 为 const，其余两列为 source。
+CONTRACT_COLUMNS = (
+    ("mappingType", "const"),
+    ("orgValue", "source"),
+    ("mappingValue", "source"),
+)
 
 
 def read_table(input_file: str):
@@ -76,37 +86,43 @@ def load_spec(spec_path: str) -> dict:
 
 
 def build_columns(spec: dict, header: list):
-    """校验列定义，返回 [(列名, 'const'|'source', 取值)]。"""
+    """校验列定义为契约三列（列名与顺序规定死），返回 [(列名, 'const'|'source', 取值)]。"""
     columns = spec.get("columns")
     if not isinstance(columns, list) or not columns:
         raise ValueError("spec.columns 必须是非空数组")
-    seen = set()
+    if len(columns) != len(CONTRACT_COLUMNS):
+        raise ValueError(
+            f"spec.columns 必须且只能是契约三列 {list(CONTRACT_COLUMNS)}，当前 {len(columns)} 列"
+        )
     result = []
-    for idx, col in enumerate(columns):
+    for idx, (contract_name, contract_kind) in enumerate(CONTRACT_COLUMNS):
+        col = columns[idx]
         if not isinstance(col, dict):
             raise ValueError(f"columns[{idx}] 必须是对象")
         name = str(col.get("name") or "").strip()
-        if not name:
-            raise ValueError(f"columns[{idx}].name 不能为空")
-        if name in seen:
-            raise ValueError(f"列名重复: {name}")
-        seen.add(name)
-        has_const = col.get("const") is not None
-        source = col.get("source")
-        has_source = source is not None
-        if has_const == has_source:
-            raise ValueError(f"列 {name} 必须且只能声明 const 或 source 之一")
-        if has_const:
+        if name != contract_name:
+            raise ValueError(
+                f"columns[{idx}] 列名固定为 '{contract_name}'（契约列名与顺序不允许自定义），"
+                f"当前: '{name}'"
+            )
+        if contract_kind == "const":
+            if col.get("const") is None:
+                raise ValueError(f"列 {name} 必须以 const 声明常量（如 \"EQUAL\"）")
             value = str(col["const"]).strip()
             if not value:
                 raise ValueError(f"列 {name} 的 const 不能为空")
-            if name == "mappingType" and value not in VALID_MAPPING_TYPES:
+            if value not in VALID_MAPPING_TYPES:
                 raise ValueError(
-                    f"列 mappingType 的 const 只支持 {sorted(VALID_MAPPING_TYPES)}，当前: {value}"
+                    f"列 {name} 的 const 只支持 {sorted(VALID_MAPPING_TYPES)}，当前: {value}"
                 )
             result.append((name, "const", value))
         else:
+            source = col.get("source")
+            if source is None:
+                raise ValueError(f"列 {name} 必须以 source 声明来源列")
             src = str(source).strip()
+            if not src:
+                raise ValueError(f"列 {name} 的 source 不能为空")
             if src not in header:
                 raise ValueError(f"列 {name} 的 source '{src}' 不在输入表头中: {header}")
             result.append((name, "source", src))
