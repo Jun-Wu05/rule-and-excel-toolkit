@@ -1,6 +1,6 @@
 ---
 name: rule-and-excel-toolkit
-description: 解析规则批处理与 Excel 日志数据加工的执行型工具集。当用户要处理 Base64/JSON 解析规则（层级编号、normalize 字段置空/删除、UUID 替换与引用同步、入口/子规则克隆、conditionMatch 规则链组装），或日志 Excel（预检、字段提取、筛选、去重、拆 Sheet、IP 关联、生成标准映射表）时使用；仅用于这两类任务。
+description: 解析规则批处理与 Excel 日志数据加工的执行型工具集。当用户要处理 Base64/JSON 解析规则（层级编号、normalize 字段置空/删除、UUID 替换与引用同步、入口/子规则克隆、conditionMatch 规则链组装），或日志 Excel（预检、字段提取、筛选、去重、拆 Sheet、IP 关联、生成标准映射表、标准字段比对与厂商自定义字段字典）时使用；仅用于这两类任务。
 ---
 
 # 解析规则与 Excel 日志加工工具集
@@ -63,6 +63,8 @@ python -c "import sys, pandas, openpyxl; print(sys.executable)"
 | .xlsx 含日志列 | 按字段值拆多个 Sheet | `excel split` |
 | .xlsx 含日志列 | 按指定列分别去重 | `excel dedup` |
 | CSV/TSV 数据表 | 按 spec 生成标准映射 Excel（多 Sheet） | `excel gen-mapping` |
+| 字段清单 CSV/TSV + 标准字段目录 | 字段清单查重（哪些标准命中、哪些全新） | `excel dict-diff` |
+| 判定后字段清单 CSV/TSV | 生成厂商自定义字段字典 Excel（批次编号+厂商后缀） | `excel gen-dict` |
 
 命令与兼容脚本的映射以 `scripts/common/registry.py` 为准。
 
@@ -93,6 +95,13 @@ python -c "import sys, pandas, openpyxl; print(sys.executable)"
 | `rule clone-entry` | 所有入口规则 | 按 `--suffixes` 列表 | 副本继续 `case.rule.ref` 引用原子规则 |
 | `rule clone-rule` | 指定 `--rule-id` 的一条规则 | 按 `--count` 整数 | 不接线，独立副本 |
 | `rule reuuid` | 整批规则 | 1:1（不增数量） | 同步全量引用 |
+
+### 「新增自定义字段」与解析规则加字段的边界
+
+| 用户表达 | 处理方式 |
+|---|---|
+| 新增自定义字段 / 字段字典 / 和标准字段去重出字典 | `excel dict-diff` 查重 → 宿主与用户语义判定 → `excel gen-dict` 生成字典 Excel |
+| 往解析规则里加字段（塞值 / 事件名称等） | 不属于本能力——那是 parser-skills 的 field-adjust |
 
 缺少真正阻塞执行的关键参数时只问一次；能通过预检、脚本默认值或现有文件结构推断的，不重复询问。
 

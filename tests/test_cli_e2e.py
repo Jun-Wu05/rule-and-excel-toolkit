@@ -158,6 +158,36 @@ GEN_MAPPING_SPEC = {
 }
 
 
+def write_catalog_fixture(path: Path) -> None:
+    """迷你标准字段目录（对齐 parser-skills 资产的 TSV 结构）。"""
+    lines = [
+        "系统属性名称\t属性分类\t字段名称\t属性类型\t描述\t枚举值\t对象",
+        "对象类型\t基础属性\tobject_type\t字符\t对象类型\t\t对象",
+        "事件类型\t基础属性\tevent_type\t字符\t事件类型\t\t事件",
+        "会话ID\t基础属性\tsession_id\t字符\t会话ID\t\t会话",
+    ]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def write_fields_fixture(path: Path) -> None:
+    """混合字段清单：1 个标准双命中 + 2 个全新。"""
+    lines = [
+        "系统属性名称,字段名称,属性类型,描述,枚举值",
+        "对象类型,object_type,,主体类型,",
+        "事件主体,object,,事件主体：api、账号、IP、站点,",
+        '缺陷等级,defect_level,枚举,缺陷等级：高中低,"高,中,低"',
+    ]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+GEN_DICT_SPEC = {
+    "vendor_suffix": "_thr",
+    "id": {"mode": "fixed", "prefix": "EIG8VARJ", "width": 4, "start": 1},
+    "defaults": {"category": "基础属性", "type": "字符", "preset": "否", "array": "否"},
+    "sheet_name": "系统属性",
+}
+
+
 class CliE2ETests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -427,6 +457,114 @@ class CliE2ETests(unittest.TestCase):
         p = self.run_cli("excel", "gen-mapping", "--input", str(data), "--spec", str(spec))
         self.assertTrue(p["output"].endswith("threat2_映射.xlsx"), p["output"])
         self.assertTrue(Path(p["output"]).exists())
+
+    def test_excel_dict_diff(self):
+        fields = self.dir / "fields.csv"
+        catalog = self.dir / "catalog.txt"
+        write_fields_fixture(fields)
+        write_catalog_fixture(catalog)
+        p = self.run_cli(
+            "excel", "dict-diff", "--input", str(fields),
+            "--output", str(self.dir / "diff.xlsx"),
+            "--catalog", str(catalog), "--verify",
+        )
+        self.assert_output_exists(p)
+        self.assertEqual(p["verification"]["status"], "pass")
+        self.assertEqual(p["stats"]["total"], 3)
+        self.assertEqual(p["stats"]["hit_both"], 1)
+        self.assertEqual(p["stats"]["new_count"], 2)
+        self.assertEqual(p["stats"]["new_fields"], ["object", "defect_level"])
+        wb = load_workbook(p["output"], read_only=True)
+        self.assertEqual(wb.sheetnames, ["比对结果", "全新字段清单"])
+        rows = list(wb["比对结果"].iter_rows(values_only=True))
+        self.assertEqual(rows[1][2], "标准命中-中英")
+        self.assertEqual(rows[2][2], "全新")
+        new_rows = list(wb["全新字段清单"].iter_rows(values_only=True))
+        self.assertEqual(new_rows[0], ("系统属性名称", "字段名称", "描述", "属性类型", "枚举值"))
+        self.assertEqual(new_rows[1][1], "object")
+        self.assertEqual(new_rows[2][4], "高,中,低")
+        wb.close()
+
+    def test_excel_gen_dict(self):
+        fields = self.dir / "fields2.csv"
+        spec = self.dir / "spec.json"
+        write_fields_fixture(fields)
+        spec.write_text(json.dumps(GEN_DICT_SPEC, ensure_ascii=False), encoding="utf-8")
+        p = self.run_cli(
+            "excel", "gen-dict", "--input", str(fields),
+            "--output", str(self.dir / "dict.xlsx"),
+            "--spec", str(spec), "--verify",
+        )
+        self.assert_output_exists(p)
+        self.assertEqual(p["verification"]["status"], "pass")
+        self.assertEqual(p["stats"]["field_count"], 3)
+        self.assertEqual(p["stats"]["id_prefix"], "EIG8VARJ")
+        self.assertEqual(p["stats"]["id_start"], "EIG8VARJ0001")
+        self.assertEqual(p["stats"]["id_end"], "EIG8VARJ0003")
+        wb = load_workbook(p["output"], read_only=True)
+        rows = list(wb["系统属性"].iter_rows(values_only=True))
+        self.assertEqual(rows[0], (
+            "属性编号", "扩展属性编号", "系统属性名称*", "属性分类*", "字段名称*",
+            "属性类型*", "描述", "是否系统预置", "是否为数组", "枚举值",
+        ))
+        self.assertEqual(rows[1], (
+            "EIG8VARJ0001", None, "对象类型", "基础属性", "object_type_thr",
+            "字符", "主体类型", "否", "否", None,
+        ))
+        self.assertEqual(rows[3][4], "defect_level_thr")
+        self.assertEqual(rows[3][5], "枚举")
+        wb.close()
+
+    def test_excel_gen_dict_random_prefix(self):
+        fields = self.dir / "fields3.csv"
+        spec_path = self.dir / "spec3.json"
+        write_fields_fixture(fields)
+        spec = json.loads(json.dumps(GEN_DICT_SPEC, ensure_ascii=False))
+        spec["id"] = {"mode": "random", "width": 4, "start": 1}
+        spec_path.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        p = self.run_cli("excel", "gen-dict", "--input", str(fields), "--spec", str(spec_path))
+        prefix = p["stats"]["id_prefix"]
+        self.assertRegex(prefix, r"^[A-Z][A-Z0-9]{7}$")
+        self.assertRegex(prefix[1:], r".*\d.*")
+        self.assertTrue(p["output"].endswith("fields3_字典.xlsx"), p["output"])
+
+    def test_excel_gen_dict_duplicate_cn_rejected(self):
+        """系统属性名称重复（一对一破坏）应报错退出，不产出文件。"""
+        fields = self.dir / "fields4.csv"
+        spec_path = self.dir / "spec4.json"
+        lines = [
+            "系统属性名称,字段名称,属性类型,描述,枚举值",
+            "事件主体,object,,事件主体,",
+            "事件主体,obj,,另一个主体,",
+        ]
+        fields.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        spec_path.write_text(json.dumps(GEN_DICT_SPEC, ensure_ascii=False), encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, str(TOOLKIT), "excel", "gen-dict",
+             "--input", str(fields), "--spec", str(spec_path),
+             "--output", str(self.dir / "bad.xlsx"), "--format", "json"],
+            capture_output=True, text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.dir / "bad.xlsx").exists())
+
+    def test_excel_gen_dict_suffix_not_duplicated(self):
+        """输入已自带厂商后缀时只告警不重复追加。"""
+        fields = self.dir / "fields5.csv"
+        spec_path = self.dir / "spec5.json"
+        lines = [
+            "系统属性名称,字段名称,属性类型,描述,枚举值",
+            "事件主体,object_thr,,事件主体,",
+        ]
+        fields.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        spec_path.write_text(json.dumps(GEN_DICT_SPEC, ensure_ascii=False), encoding="utf-8")
+        p = self.run_cli("excel", "gen-dict", "--input", str(fields), "--spec", str(spec_path))
+        self.assertEqual(p["stats"]["id_end"], "EIG8VARJ0001")
+        self.assertTrue(p["warnings"], p)
+        wb = load_workbook(p["output"], read_only=True)
+        rows = list(wb["系统属性"].iter_rows(values_only=True))
+        self.assertEqual(rows[1][4], "object_thr")
+        wb.close()
 
     def test_excel_gen_mapping_empty_filter_rejected(self):
         """过滤后无数据的 sheet 组应报错退出，不产出半成品。"""

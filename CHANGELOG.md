@@ -2,6 +2,19 @@
 
 本项目显著变更的记录，按 [Keep a Changelog](https://keepachangelog.com/zh-CN/) 风格维护，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.9.0] - 2026-11-26
+
+### Added
+
+- 新增 `excel dict-diff` 与统一命令注册：字段清单（CSV/TSV，必需列「字段名称」）与标准字段目录（`--catalog` 显式传入 TSV）精确比对，产出三档结论（标准命中-英文 / 标准命中-中文 / 标准命中-中英 / 全新）；输出含「比对结果」与「全新字段清单」两个 Sheet 的报告 xlsx，后者可直接整理后作为 `excel gen-dict` 的输入。语义近似判断不在脚本内，由宿主 agent 与用户决策。
+- 新增 `excel gen-dict` 与统一命令注册：按 spec（`vendor_suffix` / `id` / `defaults` / `sheet_name`）把判定后的字段清单生成为 10 列厂商自定义字段字典 Excel。编号对齐既有厂商批次规律（随机或指定批次前缀 + 批内补零连续序号），厂商后缀统一追加、已自带只告警不重复追加；系统属性名称与字段名称双向一对一、属性类型白名单等校验报错不产出半成品；类型非枚举但填枚举值仅告警。
+- 统一 CLI 对 `excel.dict-diff` / `excel.gen-dict` 透传 `--verify`；两命令 `--verify` 均按契约回读输出文件校验（表头、行数、编号格式与连续性、一对一、结论合法性）。
+
+### Changed
+
+- `common/registry.py` 命令数 13 → 15；`tests/test_cli_contract.py` 命令数断言与两条新命令 help 契约同步；`tests/test_cli_e2e.py` 新增 5 条真实 E2E（比对命中统计与双 Sheet 内容、字典编号与后缀、随机前缀、一对一重复拒绝、后缀不重复追加）。
+- SKILL.md：frontmatter description 增补「标准字段比对与厂商自定义字段字典」；选型表新增两行；歧义处理新增「新增自定义字段」与 parser-skills field-adjust 的边界说明；`references/excel-scripts.md` 新增 `excel dict-diff` / `excel gen-dict` 两节语义与坑说明。
+
 ## [0.8.2] - 2026-11-25
 
 ### Changed

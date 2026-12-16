@@ -19,7 +19,7 @@ class CliContractTests(unittest.TestCase):
     def test_command_ids_are_unique(self):
         ids = [c.command_id for c in COMMANDS]
         self.assertEqual(len(ids), len(set(ids)))
-        self.assertEqual(len(ids), 13)
+        self.assertEqual(len(ids), 15)
 
     def test_registered_scripts_exist(self):
         for spec in COMMANDS:
@@ -67,6 +67,17 @@ class CliContractTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--spec", result.stdout)
         self.assertIn("--verify", result.stdout)
+
+    def test_dict_commands_help_expose_options(self):
+        for command, flag in (("dict-diff", "--catalog"), ("gen-dict", "--spec")):
+            result = subprocess.run(
+                [sys.executable, str(TOOLKIT), "excel", command, "--help"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(flag, result.stdout)
+            self.assertIn("--verify", result.stdout)
 
     def test_plain_kv_tail_extraction_is_configurable(self):
         log = (

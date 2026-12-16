@@ -80,7 +80,7 @@ def build_legacy_argv(spec: CommandSpec, args: argparse.Namespace, output_path: 
             cmd.extend([legacy_flag, str(value)])
 
     if getattr(args, "verify", False):
-        if spec.command_id in ("rule.reuuid", "excel.gen-mapping"):
+        if spec.command_id in ("rule.reuuid", "excel.gen-mapping", "excel.dict-diff", "excel.gen-dict"):
             cmd.append("--verify")
         elif spec.command_id == "excel.extract" and getattr(args, "verify_sample", 0) <= 0:
             cmd.extend(["--verify-sample", "20"])
