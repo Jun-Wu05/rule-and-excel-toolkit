@@ -2,8 +2,9 @@
 # -*- coding: utf-8 -*-
 """按指定字段拆 Sheet 的日志加工脚本。
 
-默认只保留日志列，且提取字段在前、源列在后（日志列在最后一列），
-写“原始全量数据”+ 去重页 + 每值全量页。
+列序契约：原始日志列固定置于最后一列（默认模式、--keep-columns、
+--keep-all-columns 三种模式一致）；提取字段在前、源列在后。
+默认只保留日志列，写“原始全量数据”+ 去重页 + 每值全量页。
 可选：
 - --keep-columns: 仅保留指定源列（提取字段在前，保留的源列在后）；
 - --keep-all-columns: 保留全部源列（恢复旧默认行为，提取字段仍在前）；
@@ -96,6 +97,9 @@ def process(
 
     base_df = base_df.drop(columns=[c for c in target_fields if c in base_df.columns], errors="ignore")
     out = pd.concat([field_df[target_fields], base_df], axis=1)
+    # 列序契约：保留的源列里若含日志列，固定挪到最后一列
+    if log_column in out.columns:
+        out = out[[c for c in out.columns if c != log_column] + [log_column]]
     out = _clean_frame(out)
 
     if split_field not in out.columns:

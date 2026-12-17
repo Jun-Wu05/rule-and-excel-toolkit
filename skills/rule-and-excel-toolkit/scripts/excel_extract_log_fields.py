@@ -4,6 +4,9 @@
 Excel 日志字段提取工具（执行型）
 读取 Excel 中的日志列，对每行用「JSON 解析优先 + 双风格正则兜底」策略提取指定字段，保留原始所有列并追加提取列。
 
+列序契约：原始日志列固定置于最后一列（原始其余列保持输入顺序，提取列追加其后，
+再把日志列挪到末尾）。仅当用户明确要求去除时用 --drop-log-column。
+
 支持三种日志形态（自动适配，无需指定）：
     1. JSON 体（含 parsedInfos 或平铺 dict）—— 优先解析
     2. JSON 风格正则兜底:   "field":"value"
@@ -17,6 +20,7 @@ Excel 日志字段提取工具（执行型）
 
     --log-column   ：日志所在列名，默认 原始日志
     --fields       ：要提取的字段，逗号分隔，默认 deviceName,deviceAddress,deviceProductType,productVendorName,deviceSendProductName,rawEvent
+    --drop-log-column：输出中去除日志列（仅当用户明确要求去除时使用；默认保留并置于最后一列）
     --no-diag      ：不输出 _diag 诊断列（默认输出）
     --verify-sample：写完输出后随机抽 N 行做「提取值 == 日志原文值」回对，打印通过率
 """
@@ -192,7 +196,8 @@ def verify_sample(result_df, log_column, target_fields, n, seed=42):
 
 
 def process_excel(input_path, output_path, log_column="原始日志",
-                  target_fields=None, enable_diag=True, verify_n=0):
+                  target_fields=None, enable_diag=True, verify_n=0,
+                  drop_log_column=False):
     if target_fields is None:
         target_fields = list(DEFAULT_TARGET_FIELDS)
     field_patterns = build_field_patterns(target_fields)
@@ -216,8 +221,15 @@ def process_excel(input_path, output_path, log_column="原始日志",
     if not enable_diag and "_diag" in extracted_df.columns:
         extracted_df.drop(columns=["_diag"], inplace=True)
 
-    # 保留所有原始列 + 追加提取列
+    # 保留所有原始列 + 追加提取列；原始日志列固定置于最后一列（列序契约）
     result_df = pd.concat([df, extracted_df], axis=1)
+    if log_column in result_df.columns:
+        if drop_log_column:
+            result_df.drop(columns=[log_column], inplace=True)
+        else:
+            result_df = result_df[
+                [c for c in result_df.columns if c != log_column] + [log_column]
+            ]
     result_df.to_excel(output_path, index=False)
     print(f"✅ 完成! 输出: {output_path}")
     print(f"   列: {list(result_df.columns)}")
@@ -235,9 +247,12 @@ def process_excel(input_path, output_path, log_column="原始日志",
             print("   ⚠️ TRUNCATED_TAIL = 源文件被 Excel 32767 字符上限截断，该行提取值不完整（源头问题，非提取错误）")
 
     if verify_n > 0:
-        ok = verify_sample(result_df, log_column, target_fields, verify_n)
-        if not ok:
-            print("   ⚠️ 抽查存在不一致，请检查上方失败明细")
+        if log_column in result_df.columns:
+            ok = verify_sample(result_df, log_column, target_fields, verify_n)
+            if not ok:
+                print("   ⚠️ 抽查存在不一致，请检查上方失败明细")
+        else:
+            print("   ⚠️ 日志列已被 --drop-log-column 去除，跳过抽查回对")
 
 
 def main():
@@ -247,6 +262,8 @@ def main():
     p.add_argument("--log-column", default=LOG_COLUMN, help=f"日志列名，默认 {LOG_COLUMN}")
     p.add_argument("--fields", default=None, help="逗号分隔的字段列表，默认内置 6 个字段")
     p.add_argument("--no-diag", action="store_true", help="不输出 _diag 诊断列")
+    p.add_argument("--drop-log-column", action="store_true",
+                   help="输出中去除日志列（仅当用户明确要求去除时使用；默认保留并置于最后一列）")
     p.add_argument("--verify-sample", type=int, default=0, metavar="N",
                    help="随机抽 N 行做提取值与原文的回对校验，默认 0（不抽查）")
     args = p.parse_args(sys.argv[1:])
@@ -266,6 +283,7 @@ def main():
         target_fields=target_fields,
         enable_diag=not args.no_diag,
         verify_n=args.verify_sample,
+        drop_log_column=args.drop_log_column,
     )
 
 

@@ -360,6 +360,23 @@ class CliE2ETests(unittest.TestCase):
         p = self.run_cli("excel", "extract", "--input", str(self.log), "--fields", "deviceName,deviceAddress,name", "--verify")
         self.assert_output_exists(p)
         self.assertEqual(p["verification"]["status"], "pass")
+        # 列序契约：原始日志列固定置于最后一列
+        wb = load_workbook(p["output"], read_only=True)
+        header = [c.value for c in next(wb.active.iter_rows(min_row=1, max_row=1))]
+        self.assertEqual(header[-1], "原始日志")
+        wb.close()
+
+    def test_excel_extract_drop_log_column(self):
+        p = self.run_cli(
+            "excel", "extract", "--input", str(self.log),
+            "--fields", "deviceName,deviceAddress,name",
+            "--drop-log-column",
+        )
+        self.assert_output_exists(p)
+        wb = load_workbook(p["output"], read_only=True)
+        header = [c.value for c in next(wb.active.iter_rows(min_row=1, max_row=1))]
+        self.assertNotIn("原始日志", header)
+        wb.close()
 
     def test_excel_filter(self):
         p = self.run_cli("excel", "filter", "--input", str(self.log), "--keyword", "alarmExtendFieldsStrategyName", "--verify")
@@ -407,13 +424,19 @@ class CliE2ETests(unittest.TestCase):
         self.assert_output_exists(p)
         wb = load_workbook(p["output"], read_only=True)
         header = [c.value for c in next(wb["deviceAddress去重"].iter_rows(min_row=1, max_row=1))]
-        self.assertEqual(header, ["deviceName", "deviceAddress", "name", "原始日志", "其他列"])
+        self.assertEqual(header, ["deviceName", "deviceAddress", "name", "其他列", "原始日志"])
         wb.close()
 
     def test_excel_dedup(self):
         p = self.run_cli("excel", "dedup", "--input", str(self.log), "--fields", "log_msg", "--dedup-cols", "log_msg", "--verify")
         self.assert_output_exists(p)
         self.assertEqual(p["verification"]["status"], "pass")
+        # 列序契约：全量与去重 Sheet 中原始日志列均固定置于最后一列
+        wb = load_workbook(p["output"], read_only=True)
+        for sheet in wb.sheetnames:
+            header = [c.value for c in next(wb[sheet].iter_rows(min_row=1, max_row=1))]
+            self.assertEqual(header[-1], "原始日志", sheet)
+        wb.close()
 
     def test_excel_join(self):
         p = self.run_cli(

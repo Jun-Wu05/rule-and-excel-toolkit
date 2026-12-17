@@ -68,6 +68,10 @@ python -c "import sys, pandas, openpyxl; print(sys.executable)"
 
 命令与兼容脚本的映射以 `scripts/common/registry.py` 为准。
 
+### 日志列保留契约（硬约束）
+
+凡从日志 Excel 提取/去重/拆分字段的命令（`excel extract` / `excel dedup` / `excel split`），输出中**默认必须保留原始日志列，且固定置于最后一列**；该契约由脚本实现保证，Agent 不得在标准命令之外另做筛列、重排或后处理导致日志列丢失或挪位。仅当用户明确要求去除日志列时，才用 `--drop-log-column`（`excel split` 无此需求时用 `--keep-columns` 不含日志列即可）。生成枚举值清单、映射表等交付物时同样遵守：需要可追溯性就保留日志列置末，用户没要求去除就不要去。
+
 ## 5. 歧义处理
 
 ### 用户表达 → 能力选择

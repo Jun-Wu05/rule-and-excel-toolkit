@@ -2,6 +2,16 @@
 
 本项目显著变更的记录，按 [Keep a Changelog](https://keepachangelog.com/zh-CN/) 风格维护，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.10.0] - 2026-11-27
+
+### Added
+
+- 列序契约：`excel extract` / `excel dedup` / `excel split` 输出中原始日志列**默认保留且固定置于最后一列**（`split` 三种 keep 模式一致；此前 extract / dedup 仅保留不保证位置，split 的 `--keep-columns` / `--keep-all-columns` 模式下日志列位置随输入顺序漂移）。`excel extract` / `excel dedup` 新增 `--drop-log-column`（仅当用户明确要求去除时使用；dedup 中日志列同时是去重列时报错拒绝；extract 去除后 `--verify-sample` 自动跳过并告警）。两命令同步注册到统一 CLI；SKILL.md 新增「日志列保留契约（硬约束）」小节，禁止 Agent 在标准命令之外做导致日志列丢失或挪位的后处理。
+
+### Changed
+
+- `tests/test_cli_e2e.py`：`excel extract` / `excel dedup` E2E 补列序断言（日志列最后一列，dedup 对全部 Sheet 断言）；新增 `--drop-log-column` E2E；`split --keep-all-columns` 列序断言按新契约修正（日志列从输入位挪至末尾）。
+
 ## [0.9.0] - 2026-11-26
 
 ### Added
